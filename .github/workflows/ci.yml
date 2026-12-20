@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and validate
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: 'postgresql://admin:secret@localhost:5432/ecommerce?schema=public'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run Oxlint
+        run: npm run lint
+
+      - name: Check TypeScript
+        run: npx tsc --noEmit
+
+      - name: Build API Gateway
+        run: npx nest build api-gateway
+
+      - name: Build Auth Service
+        run: npx nest build auth-service
+
+      - name: Build Product Service
+        run: npx nest build product-service
+
+      - name: Build Order Service
+        run: npx nest build order-service
+
+      - name: Build Inventory Service
+        run: npx nest build inventory-service
+
+      - name: Build Payment Service
+        run: npx nest build payment-service
+
+      - name: Build Notification Service
+        run: npx nest build notification-service
