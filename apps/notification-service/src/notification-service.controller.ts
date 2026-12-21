@@ -1,10 +1,13 @@
-import { Controller } from '@nestjs/common';
-import { NotificationServiceService } from './notification-service.service.js';
+import { Controller, Logger } from '@nestjs/common';
 import { EventPattern, Payload, Ctx } from '@nestjs/microservices';
+
+import { NotificationServiceService } from './notification-service.service.js';
 import { RabbitMQPublisherService } from './rabbitmq/rabbitmq-publisher.service.js';
 
 @Controller()
 export class NotificationServiceController {
+  private readonly logger = new Logger(NotificationServiceController.name);
+
   constructor(
     private readonly notificationServiceService: NotificationServiceService,
     private readonly rabbitMQPublisher: RabbitMQPublisherService,
@@ -14,7 +17,9 @@ export class NotificationServiceController {
   async handleOrderCreated(@Payload() data: any, @Ctx() context: any) {
     const channel = context.getChannelRef();
     const message = context.getMessage();
-    const retryCount = message.properties.headers?.['x-retry-count'] ?? 0;
+    const retryCount = Number(
+      message.properties.headers?.['x-retry-count'] ?? 0,
+    );
 
     try {
       if (!data.eventId) {
@@ -28,29 +33,34 @@ export class NotificationServiceController {
         );
 
       if (!isNewEvent) {
-        console.log(`Duplicate event ignored: ${data.eventId}`);
+        this.logger.warn(`Duplicate event ignored: ${data.eventId}`);
         channel.ack(message);
         return;
       }
 
-      console.log('Processing order.created:', data);
+      this.logger.log(`Processing order.created. Event ID: ${data.eventId}`);
 
       // Placeholder for notification logic
-      console.log('Order notification processed successfully');
+      this.logger.log('Order notification processed successfully');
 
       channel.ack(message);
     } catch (error) {
-      console.error('Failed to process order.created:', error);
+      this.logger.error(
+        'Failed to process order.created',
+        error instanceof Error ? error.stack : String(error),
+      );
 
       if (retryCount < 2) {
         await this.rabbitMQPublisher.publishToRetry(
           message.content,
           retryCount + 1,
         );
-        console.log(`Message sent to retry. Retry: ${retryCount + 1}`);
+
+        this.logger.warn(`Message sent to retry. Retry: ${retryCount + 1}`);
       } else {
         await this.rabbitMQPublisher.publishToDlq(message.content, retryCount);
-        console.log('Message sent to DLQ');
+
+        this.logger.warn('Message sent to DLQ');
       }
 
       channel.ack(message);
@@ -58,11 +68,12 @@ export class NotificationServiceController {
   }
 
   @EventPattern('order.cancelled')
-  @EventPattern('order.cancelled')
   async handleOrderCancelled(@Payload() data: any, @Ctx() context: any) {
     const channel = context.getChannelRef();
     const message = context.getMessage();
-    const retryCount = message.properties.headers?.['x-retry-count'] ?? 0;
+    const retryCount = Number(
+      message.properties.headers?.['x-retry-count'] ?? 0,
+    );
 
     try {
       if (!data.eventId) {
@@ -76,29 +87,34 @@ export class NotificationServiceController {
         );
 
       if (!isNewEvent) {
-        console.log(`Duplicate event ignored: ${data.eventId}`);
+        this.logger.warn(`Duplicate event ignored: ${data.eventId}`);
         channel.ack(message);
         return;
       }
 
-      console.log('Processing order.cancelled:', data);
+      this.logger.log(`Processing order.cancelled. Event ID: ${data.eventId}`);
 
       // Placeholder for notification logic
-      console.log('Cancellation notification processed successfully');
+      this.logger.log('Cancellation notification processed successfully');
 
       channel.ack(message);
     } catch (error) {
-      console.error('Failed to process order.cancelled:', error);
+      this.logger.error(
+        'Failed to process order.cancelled',
+        error instanceof Error ? error.stack : String(error),
+      );
 
       if (retryCount < 2) {
         await this.rabbitMQPublisher.publishToRetry(
           message.content,
           retryCount + 1,
         );
-        console.log(`Message sent to retry. Retry: ${retryCount + 1}`);
+
+        this.logger.warn(`Message sent to retry. Retry: ${retryCount + 1}`);
       } else {
         await this.rabbitMQPublisher.publishToDlq(message.content, retryCount);
-        console.log('Message sent to DLQ');
+
+        this.logger.warn('Message sent to DLQ');
       }
 
       channel.ack(message);

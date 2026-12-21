@@ -1,4 +1,7 @@
+import { Logger } from '@nestjs/common';
 import amqp from 'amqplib';
+
+const logger = new Logger('InventoryRabbitMQSetup');
 
 export async function setupRabbitMQ() {
   const rabbitMQUrl =
@@ -50,7 +53,7 @@ export async function setupRabbitMQ() {
 
   await channel.bindQueue('inventory_dlq', 'inventory_dlq_exchange', 'failed');
 
-  console.log('Inventory RabbitMQ queues configured successfully');
+  logger.log('RabbitMQ queues configured successfully');
 
   await channel.close();
   await connection.close();

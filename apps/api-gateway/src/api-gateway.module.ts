@@ -7,6 +7,9 @@ import { ApiGatewayService } from './api-gateway.service.js';
 import { OrdersGatewayController } from './api-gateway.controller.js';
 import { InventoryGatewayController } from './api-gateway.controller.js';
 import { PaymentGatewayController } from './api-gateway.controller.js';
+import { HealthController } from './health/health.controller.js';
+import { MetricsController } from './metrics/metrics.controller.js';
+import { MetricsService } from './metrics/metrics.service.js';
 
 @Module({
   imports: [
@@ -21,7 +24,9 @@ import { PaymentGatewayController } from './api-gateway.controller.js';
     OrdersGatewayController,
     InventoryGatewayController,
     PaymentGatewayController,
+    HealthController,
+    MetricsController,
   ],
-  providers: [ApiGatewayService],
+  providers: [ApiGatewayService, MetricsService],
 })
 export class ApiGatewayModule {}

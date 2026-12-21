@@ -101,4 +101,54 @@ describe('ProductServiceController', () => {
       expect(mockProductService.createProduct).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('updateProduct', () => {
+    it('should update a product', async () => {
+      const productId = 'product-123';
+
+      const dto = {
+        name: 'Updated Office Chair',
+        price: 179.99,
+      };
+
+      const updatedProduct = {
+        id: productId,
+        name: 'Updated Office Chair',
+        price: 179.99,
+      };
+
+      mockProductService.updateProduct.mockResolvedValue(updatedProduct);
+
+      const result = await controller.updateProduct(productId, dto);
+
+      expect(result).toEqual(updatedProduct);
+
+      expect(mockProductService.updateProduct).toHaveBeenCalledWith(
+        productId,
+        dto,
+      );
+
+      expect(mockProductService.updateProduct).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('deleteProduct', () => {
+    it('should delete a product', async () => {
+      const productId = 'product-123';
+
+      const response = {
+        message: 'Product deleted successfully',
+      };
+
+      mockProductService.deleteProduct.mockResolvedValue(response);
+
+      const result = await controller.deleteProduct(productId);
+
+      expect(result).toEqual(response);
+
+      expect(mockProductService.deleteProduct).toHaveBeenCalledWith(productId);
+
+      expect(mockProductService.deleteProduct).toHaveBeenCalledTimes(1);
+    });
+  });
 });

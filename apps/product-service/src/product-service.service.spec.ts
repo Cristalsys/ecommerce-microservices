@@ -4,6 +4,7 @@ import { jest } from '@jest/globals';
 import { ProductServiceService } from './product-service.service.js';
 import { PrismaService } from './prisma/prisma.service.js';
 import { RedisService } from './redis/redis.service.js';
+import { NotFoundException } from '@nestjs/common';
 
 describe('ProductServiceService', () => {
   let service: ProductServiceService;
@@ -162,6 +163,52 @@ describe('ProductServiceService', () => {
       expect(mockPrismaService.product.count).not.toHaveBeenCalled();
       expect(mockRedisService.set).not.toHaveBeenCalled();
     });
+
+    it('should apply filters, sorting and pagination', async () => {
+      const query = {
+        search: 'phone',
+        category: 'electronics',
+        minPrice: 100,
+        maxPrice: 500,
+        page: 2,
+        limit: 10,
+        sortBy: 'price' as const,
+        sortOrder: 'asc' as const,
+      };
+
+      mockRedisService.get.mockResolvedValue(null);
+      mockPrismaService.product.findMany.mockResolvedValue([]);
+      mockPrismaService.product.count.mockResolvedValue(0);
+      mockRedisService.set.mockResolvedValue(undefined);
+
+      await service.getProducts(query);
+
+      const expectedWhere = {
+        isActive: true,
+        name: {
+          contains: 'phone',
+          mode: 'insensitive',
+        },
+        category: 'electronics',
+        price: {
+          gte: 100,
+          lte: 500,
+        },
+      };
+
+      expect(mockPrismaService.product.findMany).toHaveBeenCalledWith({
+        where: expectedWhere,
+        orderBy: {
+          price: 'asc',
+        },
+        skip: 10,
+        take: 10,
+      });
+
+      expect(mockPrismaService.product.count).toHaveBeenCalledWith({
+        where: expectedWhere,
+      });
+    });
   });
 
   describe('getProductById', () => {
@@ -193,6 +240,154 @@ describe('ProductServiceService', () => {
         JSON.stringify(product),
         60,
       );
+    });
+
+    it('should return cached product without querying database', async () => {
+      const productId = 'product-123';
+
+      const cachedProduct = {
+        id: productId,
+        name: 'Office Chair',
+        price: 149.99,
+      };
+
+      mockRedisService.get.mockResolvedValue(JSON.stringify(cachedProduct));
+
+      const result = await service.getProductById(productId);
+
+      expect(result).toEqual(cachedProduct);
+
+      expect(mockRedisService.get).toHaveBeenCalledWith(`product:${productId}`);
+
+      expect(mockPrismaService.product.findUnique).not.toHaveBeenCalled();
+      expect(mockRedisService.set).not.toHaveBeenCalled();
+    });
+
+    it('should throw NotFoundException if product does not exist', async () => {
+      const productId = 'product-123';
+
+      mockRedisService.get.mockResolvedValue(null);
+      mockPrismaService.product.findUnique.mockResolvedValue(null);
+
+      await expect(service.getProductById(productId)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(mockPrismaService.product.findUnique).toHaveBeenCalledWith({
+        where: { id: productId },
+      });
+
+      expect(mockRedisService.set).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateProduct', () => {
+    it('should update a product and invalidate cache', async () => {
+      const productId = 'product-123';
+
+      const dto = {
+        name: 'Updated Office Chair',
+        price: 179.99,
+      };
+
+      const existingProduct = {
+        id: productId,
+        name: 'Office Chair',
+        price: 149.99,
+      };
+
+      const updatedProduct = {
+        ...existingProduct,
+        ...dto,
+      };
+
+      mockPrismaService.product.findUnique.mockResolvedValue(existingProduct);
+      mockPrismaService.product.update.mockResolvedValue(updatedProduct);
+      mockRedisService.delByPattern.mockResolvedValue(undefined);
+      mockRedisService.del.mockResolvedValue(undefined);
+
+      const result = await service.updateProduct(productId, dto);
+
+      expect(result).toEqual(updatedProduct);
+
+      expect(mockPrismaService.product.findUnique).toHaveBeenCalledWith({
+        where: { id: productId },
+      });
+
+      expect(mockPrismaService.product.update).toHaveBeenCalledWith({
+        where: { id: productId },
+        data: dto,
+      });
+
+      expect(mockRedisService.delByPattern).toHaveBeenCalledWith('products:*');
+      expect(mockRedisService.del).toHaveBeenCalledWith(`product:${productId}`);
+    });
+
+    it('should throw NotFoundException if product does not exist', async () => {
+      const productId = 'product-123';
+
+      const dto = {
+        name: 'Updated Office Chair',
+        price: 179.99,
+      };
+
+      mockPrismaService.product.findUnique.mockResolvedValue(null);
+
+      await expect(service.updateProduct(productId, dto)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(mockPrismaService.product.update).not.toHaveBeenCalled();
+
+      expect(mockRedisService.delByPattern).not.toHaveBeenCalled();
+      expect(mockRedisService.del).not.toHaveBeenCalled();
+    });
+  });
+  describe('deleteProduct', () => {
+    it('should delete a product and invalidate cache', async () => {
+      const productId = 'product-123';
+
+      const existingProduct = {
+        id: productId,
+        name: 'Office Chair',
+        price: 149.99,
+      };
+
+      mockPrismaService.product.findUnique.mockResolvedValue(existingProduct);
+      mockPrismaService.product.delete.mockResolvedValue(existingProduct);
+      mockRedisService.delByPattern.mockResolvedValue(undefined);
+      mockRedisService.del.mockResolvedValue(undefined);
+
+      const result = await service.deleteProduct(productId);
+
+      expect(result).toEqual({
+        message: 'Product deleted successfully',
+      });
+
+      expect(mockPrismaService.product.findUnique).toHaveBeenCalledWith({
+        where: { id: productId },
+      });
+
+      expect(mockPrismaService.product.delete).toHaveBeenCalledWith({
+        where: { id: productId },
+      });
+
+      expect(mockRedisService.delByPattern).toHaveBeenCalledWith('products:*');
+      expect(mockRedisService.del).toHaveBeenCalledWith(`product:${productId}`);
+    });
+    it('should throw NotFoundException if product does not exist', async () => {
+      const productId = 'product-123';
+
+      mockPrismaService.product.findUnique.mockResolvedValue(null);
+
+      await expect(service.deleteProduct(productId)).rejects.toThrow(
+        NotFoundException,
+      );
+
+      expect(mockPrismaService.product.delete).not.toHaveBeenCalled();
+
+      expect(mockRedisService.delByPattern).not.toHaveBeenCalled();
+      expect(mockRedisService.del).not.toHaveBeenCalled();
     });
   });
 });

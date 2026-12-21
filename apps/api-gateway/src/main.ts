@@ -5,6 +5,9 @@ import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 
+import { MetricsService } from './metrics/metrics.service.js';
+import { MetricsInterceptor } from './metrics/metrics.interceptor.js';
+
 async function bootstrap() {
   const app = await NestFactory.create(ApiGatewayModule, {
     bodyParser: false,
@@ -21,6 +24,8 @@ async function bootstrap() {
       transform: true,
     }),
   );
+
+  app.useGlobalInterceptors(new MetricsInterceptor(app.get(MetricsService)));
 
   app.enableCors({
     origin: process.env.CLIENT_URL ?? 'http://localhost:3000',

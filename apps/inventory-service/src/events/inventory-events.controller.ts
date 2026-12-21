@@ -1,4 +1,4 @@
-import { Controller } from '@nestjs/common';
+import { Controller, Logger } from '@nestjs/common';
 import { EventPattern, Payload, Ctx, RmqContext } from '@nestjs/microservices';
 
 import { InventoryServiceService } from '../inventory-service.service.js';
@@ -6,6 +6,8 @@ import { RabbitMQPublisherService } from '../rabbitmq/rabbitmq-publisher.service
 
 @Controller()
 export class InventoryEventsController {
+  private readonly logger = new Logger(InventoryEventsController.name);
+
   constructor(
     private readonly inventoryService: InventoryServiceService,
     private readonly rabbitMQPublisher: RabbitMQPublisherService,
@@ -28,11 +30,14 @@ export class InventoryEventsController {
     try {
       await operation();
 
-      console.log(`${eventName} processed successfully`);
+      this.logger.log(`${eventName} processed successfully`);
 
       channel.ack(message);
     } catch (error) {
-      console.error(`Failed to process ${eventName}:`, error);
+      this.logger.error(
+        `Failed to process ${eventName}`,
+        error instanceof Error ? error.stack : String(error),
+      );
 
       try {
         if (retryCount < 2) {
@@ -41,19 +46,26 @@ export class InventoryEventsController {
             retryCount + 1,
           );
 
-          console.log(`${eventName} sent to retry. Attempt: ${retryCount + 1}`);
+          this.logger.warn(
+            `${eventName} sent to retry. Attempt: ${retryCount + 1}`,
+          );
         } else {
           await this.rabbitMQPublisher.publishToDlq(
             message.content,
             retryCount,
           );
 
-          console.log(`${eventName} sent to DLQ`);
+          this.logger.warn(`${eventName} sent to DLQ`);
         }
 
         channel.ack(message);
       } catch (publishError) {
-        console.error('Failed to publish retry/DLQ message:', publishError);
+        this.logger.error(
+          'Failed to publish retry/DLQ message',
+          publishError instanceof Error
+            ? publishError.stack
+            : String(publishError),
+        );
 
         // Requeue original message if publishing failed
         channel.nack(message, false, true);
@@ -72,7 +84,7 @@ export class InventoryEventsController {
         });
       }
 
-      console.log('Inventory reserved for order:', data.orderId);
+      this.logger.log(`Inventory reserved for order: ${data.orderId}`);
     });
   }
 
@@ -86,7 +98,7 @@ export class InventoryEventsController {
         });
       }
 
-      console.log('Inventory released for order:', data.orderId);
+      this.logger.log(`Inventory released for order: ${data.orderId}`);
     });
   }
 
@@ -100,7 +112,7 @@ export class InventoryEventsController {
         });
       }
 
-      console.log('Inventory confirmed for order:', data.orderId);
+      this.logger.log(`Inventory confirmed for order: ${data.orderId}`);
     });
   }
 }

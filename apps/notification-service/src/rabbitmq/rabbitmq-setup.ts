@@ -1,4 +1,7 @@
+import { Logger } from '@nestjs/common';
 import amqp from 'amqplib';
+
+const logger = new Logger('NotificationRabbitMQSetup');
 
 export async function setupRabbitMQ() {
   const rabbitMQUrl =
@@ -43,7 +46,6 @@ export async function setupRabbitMQ() {
     'retry',
   );
 
-  // Dead Letter Queue
   // Dead Letter Exchange
   await channel.assertExchange('notifications_dlq_exchange', 'direct', {
     durable: true,
@@ -60,7 +62,7 @@ export async function setupRabbitMQ() {
     'failed',
   );
 
-  console.log('RabbitMQ queues configured successfully');
+  logger.log('RabbitMQ queues configured successfully');
 
   await channel.close();
   await connection.close();
